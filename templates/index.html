@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VoiceGuard — Audio Deepfake Detector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;400;500;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  /* ── CSS Variables ── */
+  :root {
+    --bg:          #040810;
+    --bg2:         #070e1a;
+    --bg3:         #0b1526;
+    --panel:       #0d1b30;
+    --border:      #1a3050;
+    --border-glow: #1e5080;
+    --cyan:        #00e5ff;
+    --cyan-dim:    #00b4cc;
+    --cyan-faint:  #003d4d;
+    --green:       #00ff88;
+    --green-dim:   #00c96b;
+    --red:         #ff3c5e;
+    --red-dim:     #cc2244;
+    --yellow:      #ffd700;
+    --text:        #c8dff0;
+    --text-dim:    #5a7a99;
+    --text-bright: #e8f4ff;
+    --font-mono:   'Share Tech Mono', monospace;
+    --font-body:   'Rajdhani', sans-serif;
+    --font-display:'Orbitron', monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  /* ── Grid Background ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.025) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── Glow orbs ── */
+  .orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(80px);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .orb-1 {
+    width: 600px; height: 600px;
+    background: radial-gradient(circle, rgba(0,80,120,0.4) 0%, transparent 70%);
+    top: -200px; left: -200px;
+    animation: drift1 20s ease-in-out infinite alternate;
+  }
+  .orb-2 {
+    width: 400px; height: 400px;
+    background: radial-gradient(circle, rgba(0,40,80,0.3) 0%, transparent 70%);
+    bottom: -100px; right: -100px;
+    animation: drift2 25s ease-in-out infinite alternate;
+  }
+  @keyframes drift1 { to { transform: translate(60px, 40px); } }
+  @keyframes drift2 { to { transform: translate(-40px, -30px); } }
+
+  /* ── Layout ── */
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  /* ── Header ── */
+  header {
+    padding: 48px 0 40px;
+    text-align: center;
+    position: relative;
+  }
+
+  .logo-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 72px; height: 72px;
+    border: 2px solid var(--cyan);
+    border-radius: 50%;
+    margin-bottom: 20px;
+    position: relative;
+    box-shadow: 0 0 30px rgba(0,229,255,0.3), inset 0 0 20px rgba(0,229,255,0.05);
+    animation: pulse-ring 3s ease-in-out infinite;
+  }
+  .logo-mark svg { width: 36px; height: 36px; }
+  @keyframes pulse-ring {
+    0%, 100% { box-shadow: 0 0 30px rgba(0,229,255,0.3), inset 0 0 20px rgba(0,229,255,0.05); }
+    50% { box-shadow: 0 0 50px rgba(0,229,255,0.5), 0 0 80px rgba(0,229,255,0.2), inset 0 0 30px rgba(0,229,255,0.1); }
+  }
+
+  h1 {
+    font-family: var(--font-display);
+    font-size: clamp(28px, 5vw, 48px);
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    color: var(--text-bright);
+    text-shadow: 0 0 40px rgba(0,229,255,0.4);
+    line-height: 1.1;
+  }
+  h1 span { color: var(--cyan); }
+
+  .tagline {
+    margin-top: 12px;
+    font-size: 15px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    font-weight: 500;
+  }
+
+  /* ── Status bar ── */
+  .status-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    margin-top: 24px;
+    flex-wrap: wrap;
+  }
+  .status-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 14px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    background: var(--bg2);
+    letter-spacing: 0.1em;
+  }
+  .status-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    flex-shrink: 0;
+  }
+  .status-dot.online { background: var(--green); box-shadow: 0 0 6px var(--green); animation: blink 2s ease-in-out infinite; }
+  .status-dot.warn   { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* ── Panel base ── */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    position: relative;
+    overflow: hidden;
+  }
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--cyan-dim), transparent);
+    opacity: 0.5;
+  }
+  .panel-header {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .panel-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--cyan-dim);
+  }
+  .panel-num {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    margin-left: auto;
+  }
+
+  /* ── Section grid ── */
+  .main-grid {
+    display: grid;
+    gap: 16px;
+  }
+
+  /* ── Model Selector ── */
+  .model-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    padding: 20px;
+  }
+  @media (max-width: 600px) { .model-grid { grid-template-columns: 1fr; } }
+
+  .model-card {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 16px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+    background: var(--bg2);
+    overflow: hidden;
+  }
+  .model-card:hover {
+    border-color: var(--cyan-dim);
+    background: rgba(0,229,255,0.03);
+  }
+  .model-card.selected {
+    border-color: var(--cyan);
+    background: rgba(0,229,255,0.06);
+    box-shadow: 0 0 20px rgba(0,229,255,0.1);
+  }
+  .model-card.selected::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+  }
+  .model-card.unavailable {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .model-card-title {
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-bright);
+    letter-spacing: 0.05em;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .model-badge {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    padding: 2px 8px;
+    border-radius: 2px;
+    text-transform: uppercase;
+  }
+  .badge-available { background: rgba(0,255,136,0.15); color: var(--green); border: 1px solid rgba(0,255,136,0.3); }
+  .badge-missing   { background: rgba(255,60,94,0.15);  color: var(--red);   border: 1px solid rgba(255,60,94,0.3); }
+  .model-desc {
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.5;
+    font-family: var(--font-mono);
+  }
+  .model-arch {
+    margin-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .arch-tag {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    padding: 2px 7px;
+    border: 1px solid var(--border-glow);
+    border-radius: 2px;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+  }
+
+  /* ── Upload Zone ── */
+  .upload-zone {
+    margin: 20px;
+    border: 1px dashed var(--border-glow);
+    border-radius: 4px;
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    position: relative;
+    background: rgba(0,50,80,0.05);
+  }
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--cyan);
+    background: rgba(0,229,255,0.04);
+    box-shadow: inset 0 0 40px rgba(0,229,255,0.05);
+  }
+  .upload-zone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  .upload-icon {
+    width: 56px; height: 56px;
+    margin: 0 auto 16px;
+    border: 1px solid var(--border-glow);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg3);
+    transition: all 0.2s ease;
+  }
+  .upload-zone:hover .upload-icon {
+    border-color: var(--cyan);
+    box-shadow: 0 0 20px rgba(0,229,255,0.2);
+  }
+  .upload-icon svg { width: 24px; height: 24px; color: var(--cyan-dim); transition: 0.2s; }
+  .upload-zone:hover .upload-icon svg { color: var(--cyan); }
+
+  .upload-title {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-bright);
+    letter-spacing: 0.08em;
+    margin-bottom: 6px;
+  }
+  .upload-sub {
+    font-size: 13px;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    letter-spacing: 0.05em;
+  }
+  .upload-formats {
+    margin-top: 12px;
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .fmt-tag {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    color: var(--text-dim);
+  }
+
+  /* ── File Preview ── */
+  .file-preview {
+    display: none;
+    margin: 0 20px 20px;
+    border: 1px solid var(--border-glow);
+    border-radius: 4px;
+    padding: 14px 18px;
+    background: var(--bg3);
+    flex-direction: column;
+    gap: 10px;
+  }
+  .file-preview.visible { display: flex; }
+  .file-info-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .file-icon {
+    width: 36px; height: 36px;
+    border: 1px solid var(--cyan);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: rgba(0,229,255,0.05);
+  }
+  .file-icon svg { width: 18px; height: 18px; color: var(--cyan); }
+  .file-name {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-bright);
+    word-break: break-all;
+  }
+  .file-size {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  /* ── Waveform visualizer ── */
+  .waveform-wrap {
+    height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    overflow: hidden;
+  }
+  .wave-bar {
+    flex: 1;
+    border-radius: 2px;
+    background: var(--cyan-dim);
+    opacity: 0.6;
+    transition: height 0.1s ease;
+  }
+
+  /* ── Analyze Button ── */
+  .btn-analyze {
+    display: block;
+    width: calc(100% - 40px);
+    margin: 0 20px 20px;
+    padding: 16px;
+    background: transparent;
+    border: 1px solid var(--cyan);
+    border-radius: 4px;
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--cyan);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-analyze::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, transparent 40%, rgba(0,229,255,0.1) 100%);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .btn-analyze:hover:not(:disabled) {
+    background: rgba(0,229,255,0.08);
+    box-shadow: 0 0 30px rgba(0,229,255,0.2);
+  }
+  .btn-analyze:hover::before { opacity: 1; }
+  .btn-analyze:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    border-color: var(--border);
+    color: var(--text-dim);
+  }
+  .btn-analyze.loading {
+    color: var(--cyan-dim);
+    pointer-events: none;
+  }
+
+  /* ── Processing animation ── */
+  .processing-bar {
+    display: none;
+    margin: 0 20px 20px;
+    height: 3px;
+    background: var(--bg3);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .processing-bar.active { display: block; }
+  .processing-bar::after {
+    content: '';
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    animation: scan 1.2s linear infinite;
+    width: 40%;
+  }
+  @keyframes scan { from { transform: translateX(-150%); } to { transform: translateX(350%); } }
+
+  .processing-log {
+    display: none;
+    margin: 0 20px 20px;
+    padding: 12px 14px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    line-height: 1.9;
+    letter-spacing: 0.03em;
+  }
+  .processing-log.active { display: block; }
+  .log-line { opacity: 0; transform: translateY(4px); transition: all 0.3s ease; }
+  .log-line.show { opacity: 1; transform: translateY(0); }
+  .log-line.ok   { color: var(--green); }
+  .log-line.err  { color: var(--red); }
+  .log-line.info { color: var(--cyan-dim); }
+
+  /* ── Result Panel ── */
+  .result-panel {
+    display: none;
+    margin: 0 0 0;
+  }
+  .result-panel.visible { display: block; }
+
+  .result-verdict {
+    padding: 32px 24px;
+    text-align: center;
+    position: relative;
+  }
+
+  .verdict-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+  }
+
+  .verdict-text {
+    font-family: var(--font-display);
+    font-size: clamp(40px, 8vw, 64px);
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    line-height: 1;
+    transition: all 0.5s ease;
+  }
+  .verdict-text.REAL { color: var(--green); text-shadow: 0 0 40px rgba(0,255,136,0.4), 0 0 80px rgba(0,255,136,0.2); }
+  .verdict-text.FAKE { color: var(--red);   text-shadow: 0 0 40px rgba(255,60,94,0.4),  0 0 80px rgba(255,60,94,0.2); }
+
+  .verdict-confidence {
+    margin-top: 10px;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--text-dim);
+  }
+  .conf-val {
+    font-size: 20px;
+    font-weight: bold;
+  }
+  .REAL .conf-val { color: var(--green); }
+  .FAKE .conf-val { color: var(--red); }
+
+  /* Probability bar */
+  .prob-section {
+    padding: 0 24px 28px;
+  }
+  .prob-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .prob-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    width: 42px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+  .prob-label.real { color: var(--green); }
+  .prob-label.fake { color: var(--red); }
+  .prob-track {
+    flex: 1;
+    height: 8px;
+    background: var(--bg3);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .prob-fill {
+    height: 100%;
+    border-radius: 4px;
+    width: 0%;
+    transition: width 1.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .prob-fill.real { background: linear-gradient(90deg, var(--green-dim), var(--green)); box-shadow: 0 0 10px rgba(0,255,136,0.3); }
+  .prob-fill.fake { background: linear-gradient(90deg, var(--red-dim),   var(--red));   box-shadow: 0 0 10px rgba(255,60,94,0.3); }
+  .prob-pct {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    width: 46px;
+    flex-shrink: 0;
+    color: var(--text-dim);
+  }
+
+  /* Meta row */
+  .result-meta {
+    display: flex;
+    gap: 0;
+    border-top: 1px solid var(--border);
+  }
+  .meta-item {
+    flex: 1;
+    padding: 14px 16px;
+    border-right: 1px solid var(--border);
+  }
+  .meta-item:last-child { border-right: none; }
+  .meta-key {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+  }
+  .meta-val {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--cyan-dim);
+    word-break: break-word;
+  }
+
+  /* ── Error ── */
+  .error-box {
+    display: none;
+    margin: 0 20px 20px;
+    padding: 14px 16px;
+    border: 1px solid var(--red-dim);
+    border-radius: 4px;
+    background: rgba(255,60,94,0.06);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--red);
+    letter-spacing: 0.03em;
+    line-height: 1.5;
+  }
+  .error-box.visible { display: block; }
+
+  /* ── Footer ── */
+  footer {
+    margin-top: 60px;
+    text-align: center;
+    border-top: 1px solid var(--border);
+    padding-top: 28px;
+  }
+  .footer-text {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+    line-height: 2;
+  }
+  .footer-text span { color: var(--cyan-dim); }
+
+  /* ── Scan line overlay ── */
+  @keyframes scanline {
+    0%   { transform: translateY(-100%); }
+    100% { transform: translateY(100vh); }
+  }
+  .scanline {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(0deg, transparent, rgba(0,229,255,0.06), transparent);
+    pointer-events: none;
+    z-index: 999;
+    animation: scanline 8s linear infinite;
+  }
+
+  /* corner brackets */
+  .bracket {
+    position: absolute;
+    width: 12px; height: 12px;
+    border-color: var(--cyan-dim);
+    border-style: solid;
+    opacity: 0.5;
+  }
+  .bracket.tl { top: 0; left: 0; border-width: 1px 0 0 1px; }
+  .bracket.tr { top: 0; right: 0; border-width: 1px 1px 0 0; }
+  .bracket.bl { bottom: 0; left: 0; border-width: 0 0 1px 1px; }
+  .bracket.br { bottom: 0; right: 0; border-width: 0 1px 1px 0; }
+
+  /* Loading spinner in button */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner {
+    display: inline-block;
+    width: 14px; height: 14px;
+    border: 2px solid rgba(0,229,255,0.3);
+    border-top-color: var(--cyan);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: middle;
+    margin-right: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="scanline"></div>
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+
+<div class="container">
+
+  <!-- Header -->
+  <header>
+    <div class="logo-mark">
+      <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="18" cy="18" r="7" stroke="#00e5ff" stroke-width="1.5"/>
+        <path d="M18 3 L18 8M18 28 L18 33M3 18 L8 18M28 18 L33 18" stroke="#00e5ff" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M8 8 L11 11M25 25 L28 28M8 28 L11 25M25 11 L28 8" stroke="#00e5ff" stroke-width="1" stroke-linecap="round" opacity="0.5"/>
+        <circle cx="18" cy="18" r="3" fill="#00e5ff" opacity="0.8"/>
+      </svg>
+    </div>
+    <h1>Voice<span>Guard</span></h1>
+    <div class="tagline">Audio Deepfake Detection System</div>
+    <div class="status-bar">
+      <div class="status-chip"><div class="status-dot online"></div> SYSTEM ONLINE</div>
+      <div class="status-chip"><div class="status-dot" id="modelStatusDot"></div> <span id="modelStatusText">CHECKING MODELS...</span></div>
+      <div class="status-chip"><div class="status-dot" style="background:var(--cyan)"></div> 80-FEATURE PIPELINE</div>
+    </div>
+  </header>
+
+  <div class="main-grid">
+
+    <!-- Step 1: Model Selection -->
+    <div class="panel" id="panelModels">
+      <div class="bracket tl"></div><div class="bracket tr"></div>
+      <div class="bracket bl"></div><div class="bracket br"></div>
+      <div class="panel-header">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--cyan-dim)">
+          <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
+        </svg>
+        <span class="panel-label">01 — Select Detection Model</span>
+        <span class="panel-num">CNN/BiLSTM · ResNet</span>
+      </div>
+      <div class="model-grid" id="modelGrid">
+        <!-- filled by JS -->
+      </div>
+    </div>
+
+    <!-- Step 2: Upload -->
+    <div class="panel" id="panelUpload">
+      <div class="bracket tl"></div><div class="bracket tr"></div>
+      <div class="bracket bl"></div><div class="bracket br"></div>
+      <div class="panel-header">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--cyan-dim)">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <span class="panel-label">02 — Upload Audio File</span>
+        <span class="panel-num">WAV · MP3 · FLAC · OGG · M4A</span>
+      </div>
+
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="fileInput" accept=".wav,.mp3,.flac,.ogg,.m4a,.webm">
+        <div class="upload-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M12 18.5A6.5 6.5 0 1 0 5.5 12v.5"/>
+            <path d="M12 12v9M9 18l3 3 3-3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="upload-title">DROP AUDIO FILE HERE</div>
+        <div class="upload-sub">or click to browse</div>
+        <div class="upload-formats">
+          <span class="fmt-tag">WAV</span>
+          <span class="fmt-tag">MP3</span>
+          <span class="fmt-tag">FLAC</span>
+          <span class="fmt-tag">OGG</span>
+          <span class="fmt-tag">M4A</span>
+        </div>
+      </div>
+
+      <div class="file-preview" id="filePreview">
+        <div class="file-info-row">
+          <div class="file-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M9 18V5l12-2v13" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+            </svg>
+          </div>
+          <span class="file-name" id="fileName">—</span>
+          <span class="file-size" id="fileSize">—</span>
+        </div>
+        <div class="waveform-wrap" id="waveformViz"></div>
+      </div>
+
+      <button class="btn-analyze" id="btnAnalyze" disabled>
+        ANALYZE AUDIO
+      </button>
+
+      <div class="processing-bar" id="processingBar"></div>
+
+      <div class="processing-log" id="processingLog">
+        <div class="log-line info" id="log1">[ -- ] Awaiting input...</div>
+        <div class="log-line" id="log2"></div>
+        <div class="log-line" id="log3"></div>
+        <div class="log-line" id="log4"></div>
+        <div class="log-line" id="log5"></div>
+      </div>
+
+      <div class="error-box" id="errorBox"></div>
+    </div>
+
+    <!-- Step 3: Results -->
+    <div class="panel result-panel" id="resultPanel">
+      <div class="bracket tl"></div><div class="bracket tr"></div>
+      <div class="bracket bl"></div><div class="bracket br"></div>
+      <div class="panel-header">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--cyan-dim)">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+        </svg>
+        <span class="panel-label">03 — Detection Result</span>
+        <span class="panel-num" id="resultTimestamp">—</span>
+      </div>
+
+      <div class="result-verdict">
+        <div class="verdict-label">VOICE AUTHENTICATION VERDICT</div>
+        <div class="verdict-text" id="verdictText">—</div>
+        <div class="verdict-confidence" id="verdictConf">
+          Confidence: <span class="conf-val" id="confVal">—</span>%
+        </div>
+      </div>
+
+      <div class="prob-section">
+        <div class="prob-row">
+          <span class="prob-label real">REAL</span>
+          <div class="prob-track"><div class="prob-fill real" id="probReal"></div></div>
+          <span class="prob-pct" id="probRealPct">—</span>
+        </div>
+        <div class="prob-row">
+          <span class="prob-label fake">FAKE</span>
+          <div class="prob-track"><div class="prob-fill fake" id="probFake"></div></div>
+          <span class="prob-pct" id="probFakePct">—</span>
+        </div>
+      </div>
+
+      <div class="result-meta">
+        <div class="meta-item">
+          <div class="meta-key">MODEL</div>
+          <div class="meta-val" id="metaModel">—</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-key">FILENAME</div>
+          <div class="meta-val" id="metaFile">—</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-key">FEATURES</div>
+          <div class="meta-val">80 × 250</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main-grid -->
+
+  <!-- Footer -->
+  <footer>
+    <div class="footer-text">
+      <span>VoiceGuard</span> · Audio Deepfake Detection<br>
+      Features: MFCC(20) + Δ(20) + Δ²(20) + Chroma(12) + SpectralContrast(7) + RMS(1) = <span>80 channels</span><br>
+      Models trained on <span>LJSpeech (real)</span> + <span>MelGAN (fake)</span> dataset
+    </div>
+  </footer>
+
+</div><!-- /container -->
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+let selectedModel = 'cnn_bilstm';
+let selectedFile  = null;
+let modelData     = {};
+
+const MODEL_DEFS = {
+  cnn_bilstm: {
+    name: 'CNN + BiLSTM',
+    desc: 'Conv2D × 3 blocks + Bidirectional LSTM',
+    tags: ['Conv2D', 'BatchNorm', 'MaxPool', 'BiLSTM', 'Dense'],
+    key:  'cnn_bilstm',
+  },
+  resnet: {
+    name: 'ResNet V3',
+    desc: 'Deep residual blocks with skip connections',
+    tags: ['ResBlock', 'Conv2D', 'SkipConn', 'Dense', 'L2 Reg'],
+    key:  'resnet',
+  },
+};
+
+// ─── Init ──────────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  fetchModels();
+  renderModelCards();
+  setupUpload();
+});
+
+// ─── Fetch model availability ──────────────────────────────────────────────────
+async function fetchModels() {
+  try {
+    const r = await fetch('/api/models');
+    modelData = await r.json();
+  } catch {
+    modelData = {};
+  }
+  renderModelCards();
+  updateStatusBar();
+}
+
+function updateStatusBar() {
+  const dot  = document.getElementById('modelStatusDot');
+  const text = document.getElementById('modelStatusText');
+  const any  = Object.values(modelData).some(m => m.available);
+  if (any) {
+    dot.className  = 'status-dot online';
+    text.textContent = 'MODELS READY';
+  } else {
+    dot.style.background = '#ffd700';
+    dot.style.boxShadow  = '0 0 6px #ffd700';
+    text.textContent = 'MODELS NOT FOUND';
+  }
+}
+
+// ─── Render model cards ────────────────────────────────────────────────────────
+function renderModelCards() {
+  const grid = document.getElementById('modelGrid');
+  grid.innerHTML = '';
+  Object.entries(MODEL_DEFS).forEach(([key, def]) => {
+    const info = modelData[key] || {};
+    const avail = info.available !== false;   // optimistic if API not loaded
+    const card = document.createElement('div');
+    card.className = `model-card ${key === selectedModel ? 'selected' : ''} ${avail ? '' : 'unavailable'}`;
+    card.dataset.model = key;
+    card.innerHTML = `
+      <div class="model-card-title">
+        ${def.name}
+        <span class="model-badge ${avail ? 'badge-available' : 'badge-missing'}">${avail ? 'READY' : 'MISSING'}</span>
+      </div>
+      <div class="model-desc">${def.desc}</div>
+      <div class="model-arch">${def.tags.map(t => `<span class="arch-tag">${t}</span>`).join('')}</div>
+    `;
+    if (avail) {
+      card.addEventListener('click', () => selectModel(key));
+    }
+    grid.appendChild(card);
+  });
+}
+
+function selectModel(key) {
+  selectedModel = key;
+  document.querySelectorAll('.model-card').forEach(c => {
+    c.classList.toggle('selected', c.dataset.model === key);
+  });
+}
+
+// ─── File upload ───────────────────────────────────────────────────────────────
+function setupUpload() {
+  const zone  = document.getElementById('uploadZone');
+  const input = document.getElementById('fileInput');
+
+  input.addEventListener('change', e => {
+    if (e.target.files[0]) handleFile(e.target.files[0]);
+  });
+
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.classList.remove('drag-over');
+    if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+
+  document.getElementById('btnAnalyze').addEventListener('click', runAnalysis);
+}
+
+function handleFile(file) {
+  selectedFile = file;
+  document.getElementById('fileName').textContent = file.name;
+  document.getElementById('fileSize').textContent = formatBytes(file.size);
+  document.getElementById('filePreview').classList.add('visible');
+  document.getElementById('btnAnalyze').disabled = false;
+  document.getElementById('resultPanel').classList.remove('visible');
+  document.getElementById('errorBox').classList.remove('visible');
+  document.getElementById('processingLog').classList.remove('active');
+  renderWaveform();
+}
+
+function renderWaveform() {
+  const wrap = document.getElementById('waveformViz');
+  wrap.innerHTML = '';
+  const bars = 80;
+  for (let i = 0; i < bars; i++) {
+    const bar = document.createElement('div');
+    bar.className = 'wave-bar';
+    const h = Math.max(6, Math.random() * 100) * 0.5;
+    bar.style.height = h + '%';
+    wrap.appendChild(bar);
+  }
+  // animate bars
+  let frame = 0;
+  const anim = setInterval(() => {
+    wrap.querySelectorAll('.wave-bar').forEach(b => {
+      const h = Math.max(6, Math.random() * 80) * 0.5;
+      b.style.height = h + '%';
+    });
+    if (++frame > 20) clearInterval(anim);
+  }, 80);
+}
+
+function formatBytes(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+  return (b / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+// ─── Run Analysis ──────────────────────────────────────────────────────────────
+async function runAnalysis() {
+  if (!selectedFile) return;
+
+  const btn     = document.getElementById('btnAnalyze');
+  const bar     = document.getElementById('processingBar');
+  const logBox  = document.getElementById('processingLog');
+  const errBox  = document.getElementById('errorBox');
+  const result  = document.getElementById('resultPanel');
+
+  // Reset
+  errBox.classList.remove('visible');
+  result.classList.remove('visible');
+  bar.classList.add('active');
+  logBox.classList.add('active');
+  btn.disabled = true;
+  btn.classList.add('loading');
+  btn.innerHTML = '<span class="spinner"></span>ANALYZING...';
+
+  // Log lines
+  const logs = [
+    { id: 'log1', cls: 'info', text: `[ >> ] Loading: ${selectedFile.name}` },
+    { id: 'log2', cls: 'info', text: '[ >> ] Resampling to 16 000 Hz · Normalizing amplitude...' },
+    { id: 'log3', cls: 'info', text: '[ >> ] Extracting MFCC(20) + Δ(20) + Δ²(20) + Chroma(12) + SC(7) + RMS(1)...' },
+    { id: 'log4', cls: 'info', text: `[ >> ] Running inference  →  ${MODEL_DEFS[selectedModel].name}` },
+    { id: 'log5', cls: '',     text: '' },
+  ];
+  logs.forEach(l => {
+    const el = document.getElementById(l.id);
+    el.className = `log-line ${l.cls}`;
+    el.textContent = l.text;
+    el.classList.remove('show');
+  });
+
+  for (let i = 0; i < 4; i++) {
+    await delay(350 * (i + 1));
+    document.getElementById(logs[i].id).classList.add('show');
+  }
+
+  // Build form data
+  const fd = new FormData();
+  fd.append('file', selectedFile);
+  fd.append('model', selectedModel);
+
+  let data;
+  try {
+    const resp = await fetch('/api/predict', { method: 'POST', body: fd });
+    data = await resp.json();
+  } catch (e) {
+    showError('Network error: ' + e.message);
+    resetBtn();
+    return;
+  }
+
+  bar.classList.remove('active');
+
+  if (data.error) {
+    const log5 = document.getElementById('log5');
+    log5.className = 'log-line err show';
+    log5.textContent = `[ !! ] ERROR: ${data.error}`;
+    showError(data.error);
+    resetBtn();
+    return;
+  }
+
+  // Show OK log
+  await delay(200);
+  const log5 = document.getElementById('log5');
+  log5.className = `log-line ok show`;
+  log5.textContent = `[ OK ] Verdict: ${data.label}  (conf: ${data.confidence}%)`;
+
+  await delay(400);
+  showResult(data);
+  resetBtn();
+}
+
+function showResult(data) {
+  const result   = document.getElementById('resultPanel');
+  const verdict  = document.getElementById('verdictText');
+  const confVal  = document.getElementById('confVal');
+  const verdConf = document.getElementById('verdictConf');
+
+  result.classList.add('visible');
+
+  // verdict
+  verdict.textContent = data.label;
+  verdict.className   = `verdict-text ${data.label}`;
+  confVal.textContent = data.confidence.toFixed(1);
+  verdConf.className  = `verdict-confidence ${data.label}`;
+
+  // probability bars (animate after paint)
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      document.getElementById('probReal').style.width = (data.real_probability * 100).toFixed(1) + '%';
+      document.getElementById('probFake').style.width = (data.fake_probability * 100).toFixed(1) + '%';
+      document.getElementById('probRealPct').textContent = (data.real_probability * 100).toFixed(1) + '%';
+      document.getElementById('probFakePct').textContent = (data.fake_probability * 100).toFixed(1) + '%';
+    });
+  });
+
+  // meta
+  document.getElementById('metaModel').textContent = data.model_used;
+  document.getElementById('metaFile').textContent  = data.filename;
+  document.getElementById('resultTimestamp').textContent = new Date().toLocaleTimeString();
+
+  result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function showError(msg) {
+  const box = document.getElementById('errorBox');
+  box.textContent = '⚠  ' + msg;
+  box.classList.add('visible');
+}
+
+function resetBtn() {
+  const btn = document.getElementById('btnAnalyze');
+  btn.disabled = false;
+  btn.classList.remove('loading');
+  btn.innerHTML = 'ANALYZE AUDIO';
+}
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+</body>
+</html>
