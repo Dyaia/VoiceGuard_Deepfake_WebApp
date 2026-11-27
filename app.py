@@ -20,6 +20,7 @@ from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 app = Flask(__name__)
 CORS(app)
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 ALLOWED_EXTENSIONS = {'wav', 'mp3', 'flac', 'ogg', 'm4a', 'webm'}
@@ -60,18 +61,22 @@ MODELS = {
 }
 
 
+def get_model_path(entry: dict) -> str:
+    return os.path.join(BASE_DIR, entry['file'])
+
+
 # ─── Model loader ─────────────────────────────────────────────────────────────
 def load_or_get_model(model_key: str):
     entry = MODELS[model_key]
     if entry['instance'] is not None:
         return entry['instance'], None
 
-    path = entry['file']
-    print(f"[load_model] Looking for: {os.path.abspath(path)}")
+    path = get_model_path(entry)
+    print(f"[load_model] Looking for: {path}")
 
     if not os.path.exists(path):
-        msg = (f"Model file not found: '{path}'. "
-               f"Place it in: {os.path.abspath('.')}")
+        msg = (f"Model file not found: '{entry['file']}'. "
+               f"Place it in: {BASE_DIR}")
         print(f"[load_model] ERROR — {msg}")
         return None, msg
 
@@ -165,6 +170,11 @@ def index():
     return render_template('index.html')
 
 
+@app.route('/api/health', methods=['GET'])
+def api_health():
+    return jsonify({'status': 'ok'})
+
+
 @app.route('/api/models', methods=['GET'])
 def api_models():
     result = {}
@@ -172,7 +182,7 @@ def api_models():
         result[key] = {
             'name':        entry['name'],
             'description': entry['description'],
-            'available':   os.path.exists(entry['file']),
+            'available':   os.path.exists(get_model_path(entry)),
             'file':        entry['file'],
         }
     return jsonify(result)
@@ -199,6 +209,8 @@ def api_predict():
             return jsonify({'error': f'Unknown model: "{model_key}"'}), 400
 
         audio_bytes = file.read()
+        if not audio_bytes:
+            return jsonify({'error': 'Uploaded file is empty'}), 400
         print(f"[predict] '{file.filename}' — {len(audio_bytes):,} bytes — model: {model_key}")
 
         # Load (or retrieve cached) model
@@ -209,10 +221,12 @@ def api_predict():
         # Extract features
         try:
             X = extract_features(audio_bytes)   # (1, 80, 250)
+        except ValueError as e:
+            return jsonify({'error': str(e)}), 400
         except Exception as e:
             tb = traceback.format_exc()
             print(f"[predict] Feature extraction failed:\n{tb}")
-            return jsonify({'error': f'Feature extraction failed: {e}'}), 500
+            return jsonify({'error': f'Feature extraction failed: {e}'}), 400
 
         # ✅ Adapt tensor shape to match this model's exact input
         #    CNN+BiLSTM → (None, 80, 250)   → X stays (1, 80, 250)
