@@ -1,3 +1,5 @@
+![VoiceGuard Banner](assets/banner.jpg)
+
 # VoiceGuard — Audio Deepfake Detector
 
 A production-grade web application for detecting AI-generated (fake) audio using the CNN+BiLSTM and ResNet models trained in `speech-recognition-models.ipynb`.
